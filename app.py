@@ -1,9 +1,12 @@
 import sqlite3, os
-from flask import Flask, request, redirect, session
+from flask import Flask, request, redirect, session, send_from_directory
 from datetime import datetime
+from werkzeug.utils import secure_filename
 app = Flask(__name__)
 app.secret_key = "shoping-secreto"
 DB = "tienda.db"
+UPLOAD = "static/uploads"
+os.makedirs(UPLOAD, exist_ok=True)
 def db():
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
@@ -31,12 +34,15 @@ def get_config():
     return r
 def render(content):
     cfg = get_config()
-    html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Shoping Electronico</title><style>body{font-family:Arial;margin:0;background:#f4f4f4}header{background:#111;color:#fff;padding:15px;text-align:center}nav{background:#222;padding:10px;text-align:center}nav a{color:#fff;margin:5px;text-decoration:none;font-weight:bold}.wrap{max-width:900px;margin:auto;padding:15px}.card{background:#fff;padding:15px;border-radius:10px;margin-bottom:15px}input,select,textarea{width:100%;padding:10px;margin:5px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}button,.btn{background:#ffcc00;border:0;padding:12px 18px;border-radius:8px;font-weight:bold;cursor:pointer;color:#111;text-decoration:none;display:inline-block}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#111;color:#fff}.error{background:#ffe0e0;padding:12px;border-radius:8px;color:#900;margin-bottom:10px}.ok{background:#e0ffe0;padding:12px;border-radius:8px;color:#060;margin-bottom:10px}</style></head><body>"
+    html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Shoping Electronico</title><style>body{font-family:Arial;margin:0;background:#f4f4f4}header{background:#111;color:#fff;padding:15px;text-align:center}nav{background:#222;padding:10px;text-align:center}nav a{color:#fff;margin:5px;text-decoration:none;font-weight:bold}.wrap{max-width:900px;margin:auto;padding:15px}.card{background:#fff;padding:15px;border-radius:10px;margin-bottom:15px}input,select,textarea{width:100%;padding:10px;margin:5px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}button,.btn{background:#ffcc00;border:0;padding:12px 18px;border-radius:8px;font-weight:bold;cursor:pointer;color:#111;text-decoration:none;display:inline-block}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#111;color:#fff}.error{background:#ffe0e0;padding:12px;border-radius:8px;color:#900;margin-bottom:10px}.ok{background:#e0ffe0;padding:12px;border-radius:8px;color:#060;margin-bottom:10px}img,video{max-width:100%;border-radius:10px}</style></head><body>"
     html += "<header><h1>SHOPING ELECTRONICO</h1><div>BATA, NKOLOMBONG - CRUCE LA FINA</div><div>WhatsApp: " + cfg['whatsapp'] + "</div></header>"
     html += "<nav><a href='/'>Inicio</a> <a href='/pedido'>Hacer Pedido</a> <a href='/admin'>Admin</a></nav><div class='wrap'>"
     html += content
     html += "</div></body></html>"
     return html
+@app.route("/uploads/<path:filename>")
+def uploaded(filename):
+    return send_from_directory(UPLOAD, filename)
 @app.route("/")
 def index():
     c = db()
@@ -48,8 +54,14 @@ def index():
         h += "<p>Todavia no hay anuncios.</p>"
     for p in posts:
         h += "<div style='border:1px solid #eee;padding:10px;margin:10px 0'><b>" + p['titulo'] + "</b> - " + p['tipo'] + "<p>" + (p['texto'] or "") + "</p>"
-        if p['video']:
-            h += "<a class='btn' href='" + p['video'] + "' target='_blank'>Ver Video</a>"
+        v = p['video'] or ""
+        if v.startswith("/uploads/"):
+            if v.lower().endswith((".mp4",".mov",".webm")):
+                h += "<video controls src='" + v + "'></video>"
+            else:
+                h += "<img src='" + v + "'>"
+        elif v.startswith("http"):
+            h += "<a class='btn' href='" + v + "' target='_blank'>Ver Video</a>"
         h += "</div>"
     h += "</div><div class='card'><h2>Productos</h2><table><tr><th>Producto</th><th>Precio</th><th>Cantidad</th></tr>"
     for a in almacen:
@@ -102,7 +114,7 @@ def panel():
     h = "<div class='card'><h2>Bienvenido BOKUM - Panel Admin</h2>"
     h += "<p>Total Estock: " + str(total_alm) + " FCFA | Ventas hoy: " + str(ventas_hoy) + " | Deudas: " + str(deudas) + " | Pedidos nuevos: " + str(pedidos_n) + "</p>"
     h += "<a class='btn' href='/almacen'>a) ALMACEN</a> <a class='btn' href='/diario'>b) LIBRO DIARIO</a> <a class='btn' href='/deudas'>c) DEUDAS</a><br><br>"
-    h += "<a class='btn' href='/mensajes'>d) MENSAJERIA</a> <a class='btn' href='/publicar'>e) PUBLICAR</a> <a class='btn' href='/ajustes'>AJUSTES - Cambiar Usuario, Contrasena y WhatsApp</a><br><br><a href='/logout'>Cerrar sesion</a></div>"
+    h += "<a class='btn' href='/mensajes'>d) MENSAJERIA</a> <a class='btn' href='/publicar'>e) PUBLICAR</a> <a class='btn' href='/ajustes'>AJUSTES</a><br><br><a href='/logout'>Cerrar sesion</a></div>"
     return render(h)
 @app.route("/almacen", methods=["GET","POST"])
 def almacen():
@@ -143,21 +155,21 @@ def diario():
         prec = float(request.form.get("precio") or 0)
         stock = c.execute("SELECT * FROM almacen WHERE LOWER(objeto)=LOWER(?)", (prod,)).fetchone()
         if not stock:
-            msg = "<div class='error'>No se pudo vender: El producto '" + prod + "' NO esta en Almacen. Primero anadelo en ALMACEN con el mismo nombre exacto.</div>"
+            msg = "<div class='error'>No se pudo vender: '" + prod + "' NO esta en Almacen.</div>"
         elif stock['cantidad'] < cant:
-            msg = "<div class='error'>No hay suficiente estock. En Almacen solo quedan " + str(stock['cantidad']) + " de '" + prod + "'. No se registro la venta.</div>"
+            msg = "<div class='error'>No hay suficiente estock. Solo quedan " + str(stock['cantidad']) + " de '" + prod + "'.</div>"
         else:
             c.execute("INSERT INTO ventas(producto,cantidad,precio,total,fecha,cliente) VALUES(?,?,?,?,?,?)", (prod, cant, prec, cant*prec, datetime.now().strftime("%Y-%m-%d %H:%M"), request.form.get("cliente")))
             c.execute("UPDATE almacen SET cantidad=cantidad-? WHERE id=?", (cant, stock['id']))
             c.commit()
-            msg = "<div class='ok'>Venta registrada! Se resto " + str(cant) + " en Almacen. Ahora quedan " + str(stock['cantidad']-cant) + " de '" + prod + "'.</div>"
+            msg = "<div class='ok'>Venta registrada! Se resto " + str(cant) + " en Almacen. Quedan " + str(stock['cantidad']-cant) + " de '" + prod + "'.</div>"
     rows = c.execute("SELECT * FROM ventas ORDER BY id DESC").fetchall()
     prods = c.execute("SELECT objeto FROM almacen ORDER BY objeto").fetchall()
     c.close()
-    h = "<div class='card'><h2>b) LIBRO DIARIO - Ventas (Resta solo en Almacen)</h2>" + msg + "<form method='POST'>Producto vendido <select name='producto' required><option value=''>-- Elige del Almacen --</option>"
+    h = "<div class='card'><h2>b) LIBRO DIARIO</h2>" + msg + "<form method='POST'>Producto <select name='producto' required><option value=''>-- Elige del Almacen --</option>"
     for p in prods:
         h += "<option>" + p['objeto'] + "</option>"
-    h += "</select> Cantidad <input type='number' name='cantidad' required> Precio <input type='number' name='precio' required> Cliente <input name='cliente'><button>Registrar Venta</button></form><p><small>Importante: Elige el producto de la lista, asi el nombre sale igual que en Almacen y resta bien.</small></p><table><tr><th>Fecha</th><th>Producto</th><th>Cant</th><th>Precio</th><th>Total</th><th>Cliente</th></tr>"
+    h += "</select> Cantidad <input type='number' name='cantidad' required> Precio <input type='number' name='precio' required> Cliente <input name='cliente'><button>Registrar Venta</button></form><table><tr><th>Fecha</th><th>Producto</th><th>Cant</th><th>Precio</th><th>Total</th><th>Cliente</th></tr>"
     tot = 0
     for r in rows:
         tot += r['total']
@@ -186,7 +198,7 @@ def mensajes():
     c = db()
     rows = c.execute("SELECT * FROM pedidos ORDER BY id DESC").fetchall()
     c.close()
-    h = "<div class='card'><h2>d) MENSAJERIA - Pedidos</h2>"
+    h = "<div class='card'><h2>d) MENSAJERIA</h2>"
     if not rows:
         h += "<p>No hay mensajes todavia.</p>"
     for r in rows:
@@ -199,11 +211,23 @@ def publicar():
         return redirect("/admin")
     c = db()
     if request.method == "POST":
-        c.execute("INSERT INTO posts(titulo,texto,video,tipo,fecha) VALUES(?,?,?,?,?)", (request.form.get("titulo"), request.form.get("texto"), request.form.get("video"), request.form.get("tipo"), datetime.now().strftime("%Y-%m-%d")))
+        titulo = request.form.get("titulo")
+        texto = request.form.get("texto")
+        tipo = request.form.get("tipo")
+        video = request.form.get("video") or ""
+        f = request.files.get("archivo")
+        if f and f.filename != "":
+            nombre = datetime.now().strftime("%Y%m%d%H%M%S_") + secure_filename(f.filename)
+            ruta = os.path.join(UPLOAD, nombre)
+            f.save(ruta)
+            video = "/uploads/" + nombre
+        c.execute("INSERT INTO posts(titulo,texto,video,tipo,fecha) VALUES(?,?,?,?,?)", (titulo, texto, video, tipo, datetime.now().strftime("%Y-%m-%d")))
         c.commit()
     rows = c.execute("SELECT * FROM posts ORDER BY id DESC").fetchall()
     c.close()
-    h = "<div class='card'><h2>e) PUBLICAR</h2><form method='POST'>Titulo <input name='titulo' required> Tipo <select name='tipo'><option>Oferta</option><option>Video Publicidad</option><option>Anuncio</option></select> Texto <textarea name='texto'></textarea> Enlace Video <input name='video' placeholder='https://...'><button>Publicar</button></form>"
+    h = "<div class='card'><h2>e) PUBLICAR - Subir Foto o Video</h2><form method='POST' enctype='multipart/form-data'>Titulo <input name='titulo' required> Tipo <select name='tipo'><option>Oferta</option><option>Video Publicidad</option><option>Anuncio</option></select> Texto <textarea name='texto'></textarea>"
+    h += "Subir foto o video desde tu movil * <input type='file' name='archivo' accept='image/*,video/*'>"
+    h += "O si prefieres, pegar enlace de YouTube / TikTok (opcional) <input name='video' placeholder='https://...'><button>Publicar para el Publico</button></form><p><small>Si subes archivo, no hace falta poner enlace. El publico lo vera directo.</small></p>"
     for r in rows:
         h += "<div><b>" + r['titulo'] + "</b> - " + r['tipo'] + " <a href='/borrar-post/" + str(r['id']) + "'>Borrar</a></div>"
     h += "<a class='btn' href='/panel'>Volver</a></div>"
@@ -228,7 +252,7 @@ def ajustes():
         c.commit()
         c.close()
         return redirect("/panel")
-    h = "<div class='card'><h2>AJUSTES - Cambiar Usuario, Contrasena y WhatsApp</h2><form method='POST'>Usuario Admin <input name='user' value='" + cfg['admin_user'] + "'>Contrasena nueva <input name='pass' value='" + cfg['admin_pass'] + "'>Numero de WhatsApp de la tienda <input name='whatsapp' value='" + cfg['whatsapp'] + "'><button>Guardar Cambios</button></form><p>Si cambias el WhatsApp aqui, cambia en toda la pagina, arriba y abajo.</p><a class='btn' href='/panel'>Volver</a></div>"
+    h = "<div class='card'><h2>AJUSTES</h2><form method='POST'>Usuario Admin <input name='user' value='" + cfg['admin_user'] + "'>Contrasena <input name='pass' value='" + cfg['admin_pass'] + "'>WhatsApp <input name='whatsapp' value='" + cfg['whatsapp'] + "'><button>Guardar Cambios</button></form><a class='btn' href='/panel'>Volver</a></div>"
     return render(h)
 @app.route("/logout")
 def logout():
