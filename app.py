@@ -1,5 +1,5 @@
 import sqlite3, os
-from flask import Flask, request, redirect, session, render_template_string
+from flask import Flask, request, redirect, session
 from datetime import datetime
 app = Flask(__name__)
 app.secret_key = "shoping-secreto"
@@ -18,7 +18,9 @@ def init():
     c.execute("CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, admin_user TEXT, admin_pass TEXT, whatsapp TEXT)")
     r = c.execute("SELECT * FROM config WHERE id=1").fetchone()
     if not r:
-        c.execute("INSERT INTO config VALUES(1,'BIKUM','12345','+240 555 305 670')")
+        c.execute("INSERT INTO config VALUES(1,'BOKUM','12345','+240 555 305 670')")
+    if r and r['admin_user'] == 'BIKUM':
+        c.execute("UPDATE config SET admin_user='BOKUM' WHERE id=1")
     c.commit()
     c.close()
 init()
@@ -29,7 +31,7 @@ def get_config():
     return r
 def render(content):
     cfg = get_config()
-    html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Shoping Electronico</title><style>body{font-family:Arial;margin:0;background:#f4f4f4}header{background:#111;color:#fff;padding:15px;text-align:center}nav{background:#222;padding:10px;text-align:center}nav a{color:#fff;margin:5px;text-decoration:none;font-weight:bold}.wrap{max-width:900px;margin:auto;padding:15px}.card{background:#fff;padding:15px;border-radius:10px;margin-bottom:15px}input,select,textarea{width:100%;padding:10px;margin:5px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}button,.btn{background:#ffcc00;border:0;padding:12px 18px;border-radius:8px;font-weight:bold;cursor:pointer;color:#111;text-decoration:none;display:inline-block}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#111;color:#fff}</style></head><body>"
+    html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Shoping Electronico</title><style>body{font-family:Arial;margin:0;background:#f4f4f4}header{background:#111;color:#fff;padding:15px;text-align:center}nav{background:#222;padding:10px;text-align:center}nav a{color:#fff;margin:5px;text-decoration:none;font-weight:bold}.wrap{max-width:900px;margin:auto;padding:15px}.card{background:#fff;padding:15px;border-radius:10px;margin-bottom:15px}input,select,textarea{width:100%;padding:10px;margin:5px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}button,.btn{background:#ffcc00;border:0;padding:12px 18px;border-radius:8px;font-weight:bold;cursor:pointer;color:#111;text-decoration:none;display:inline-block}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#111;color:#fff}.error{background:#ffe0e0;padding:12px;border-radius:8px;color:#900;margin-bottom:10px}.ok{background:#e0ffe0;padding:12px;border-radius:8px;color:#060;margin-bottom:10px}</style></head><body>"
     html += "<header><h1>SHOPING ELECTRONICO</h1><div>BATA, NKOLOMBONG - CRUCE LA FINA</div><div>WhatsApp: " + cfg['whatsapp'] + "</div></header>"
     html += "<nav><a href='/'>Inicio</a> <a href='/pedido'>Hacer Pedido</a> <a href='/admin'>Admin</a></nav><div class='wrap'>"
     html += content
@@ -85,7 +87,7 @@ def admin_login():
             session["admin"] = True
             return redirect("/panel")
         return render("<div class='card'><h2>Usuario o contrasena incorrecta</h2><a class='btn' href='/admin'>Intentar otra vez</a></div>")
-    return render("<div class='card'><h2>Entrar Admin</h2><form method='POST'>Usuario <input name='user' placeholder='BIKUM'>Contrasena <input type='password' name='pass' placeholder='12345'><button>Entrar</button></form></div>")
+    return render("<div class='card'><h2>Entrar Admin</h2><form method='POST'>Usuario <input name='user' placeholder='BOKUM'>Contrasena <input type='password' name='pass' placeholder='12345'><button>Entrar</button></form></div>")
 @app.route("/panel")
 def panel():
     if "admin" not in session:
@@ -97,10 +99,10 @@ def panel():
     deudas = c.execute("SELECT SUM(debe-pagado) as t FROM deudas").fetchone()['t'] or 0
     pedidos_n = c.execute("SELECT COUNT(*) as n FROM pedidos WHERE estado='Nuevo'").fetchone()['n']
     c.close()
-    h = "<div class='card'><h2>Bienvenido BIKUM - Panel Admin</h2>"
-    h += "<p>Total Almacen: " + str(total_alm) + " FCFA | Ventas hoy: " + str(ventas_hoy) + " | Deudas: " + str(deudas) + " | Pedidos nuevos: " + str(pedidos_n) + "</p>"
+    h = "<div class='card'><h2>Bienvenido BOKUM - Panel Admin</h2>"
+    h += "<p>Total Estock: " + str(total_alm) + " FCFA | Ventas hoy: " + str(ventas_hoy) + " | Deudas: " + str(deudas) + " | Pedidos nuevos: " + str(pedidos_n) + "</p>"
     h += "<a class='btn' href='/almacen'>a) ALMACEN</a> <a class='btn' href='/diario'>b) LIBRO DIARIO</a> <a class='btn' href='/deudas'>c) DEUDAS</a><br><br>"
-    h += "<a class='btn' href='/mensajes'>d) MENSAJERIA</a> <a class='btn' href='/publicar'>e) PUBLICAR</a> <a class='btn' href='/ajustes'>AJUSTES</a><br><br><a href='/logout'>Cerrar sesion</a></div>"
+    h += "<a class='btn' href='/mensajes'>d) MENSAJERIA</a> <a class='btn' href='/publicar'>e) PUBLICAR</a> <a class='btn' href='/ajustes'>AJUSTES - Cambiar Usuario, Contrasena y WhatsApp</a><br><br><a href='/logout'>Cerrar sesion</a></div>"
     return render(h)
 @app.route("/almacen", methods=["GET","POST"])
 def almacen():
@@ -112,13 +114,13 @@ def almacen():
         c.commit()
     rows = c.execute("SELECT * FROM almacen ORDER BY id DESC").fetchall()
     c.close()
-    h = "<div class='card'><h2>a) ALMACEN</h2><form method='POST'>Objeto <input name='objeto' required> Cantidad <input type='number' name='cantidad' required> Precio unitario <input type='number' name='precio' required><button>Anadir</button></form><table><tr><th>Objeto</th><th>Cantidad</th><th>Precio</th><th>Total</th><th></th></tr>"
+    h = "<div class='card'><h2>a) ALMACEN</h2><form method='POST'>Objeto <input name='objeto' required> Cantidad <input type='number' name='cantidad' required> Precio unitario <input type='number' name='precio' required><button>Anadir</button></form><table><tr><th>Objeto</th><th>Cantidad</th><th>Precio unitario</th><th>Total Estock</th><th></th></tr>"
     tot = 0
     for r in rows:
         t = r['cantidad']*r['precio']
         tot += t
         h += "<tr><td>" + r['objeto'] + "</td><td>" + str(r['cantidad']) + "</td><td>" + str(r['precio']) + "</td><td>" + str(t) + "</td><td><a href='/borrar-almacen/" + str(r['id']) + "'>Borrar</a></td></tr>"
-    h += "</table><p><b>Total Almacen: " + str(tot) + " FCFA</b></p><a class='btn' href='/panel'>Volver</a></div>"
+    h += "</table><p><b>Total Estock en Almacen: " + str(tot) + " FCFA</b></p><a class='btn' href='/panel'>Volver</a></div>"
     return render(h)
 @app.route("/borrar-almacen/<int:id>")
 def borrar_alm(id):
@@ -133,15 +135,29 @@ def borrar_alm(id):
 def diario():
     if "admin" not in session:
         return redirect("/admin")
+    msg = ""
     c = db()
     if request.method == "POST":
+        prod = (request.form.get("producto") or "").strip()
         cant = int(request.form.get("cantidad") or 0)
         prec = float(request.form.get("precio") or 0)
-        c.execute("INSERT INTO ventas(producto,cantidad,precio,total,fecha,cliente) VALUES(?,?,?,?,?,?)", (request.form.get("producto"), cant, prec, cant*prec, datetime.now().strftime("%Y-%m-%d %H:%M"), request.form.get("cliente")))
-        c.commit()
+        stock = c.execute("SELECT * FROM almacen WHERE LOWER(objeto)=LOWER(?)", (prod,)).fetchone()
+        if not stock:
+            msg = "<div class='error'>No se pudo vender: El producto '" + prod + "' NO esta en Almacen. Primero anadelo en ALMACEN con el mismo nombre exacto.</div>"
+        elif stock['cantidad'] < cant:
+            msg = "<div class='error'>No hay suficiente estock. En Almacen solo quedan " + str(stock['cantidad']) + " de '" + prod + "'. No se registro la venta.</div>"
+        else:
+            c.execute("INSERT INTO ventas(producto,cantidad,precio,total,fecha,cliente) VALUES(?,?,?,?,?,?)", (prod, cant, prec, cant*prec, datetime.now().strftime("%Y-%m-%d %H:%M"), request.form.get("cliente")))
+            c.execute("UPDATE almacen SET cantidad=cantidad-? WHERE id=?", (cant, stock['id']))
+            c.commit()
+            msg = "<div class='ok'>Venta registrada! Se resto " + str(cant) + " en Almacen. Ahora quedan " + str(stock['cantidad']-cant) + " de '" + prod + "'.</div>"
     rows = c.execute("SELECT * FROM ventas ORDER BY id DESC").fetchall()
+    prods = c.execute("SELECT objeto FROM almacen ORDER BY objeto").fetchall()
     c.close()
-    h = "<div class='card'><h2>b) LIBRO DIARIO</h2><form method='POST'>Producto <input name='producto' required> Cantidad <input type='number' name='cantidad' required> Precio <input type='number' name='precio' required> Cliente <input name='cliente'><button>Registrar Venta</button></form><table><tr><th>Fecha</th><th>Producto</th><th>Cant</th><th>Precio</th><th>Total</th><th>Cliente</th></tr>"
+    h = "<div class='card'><h2>b) LIBRO DIARIO - Ventas (Resta solo en Almacen)</h2>" + msg + "<form method='POST'>Producto vendido <select name='producto' required><option value=''>-- Elige del Almacen --</option>"
+    for p in prods:
+        h += "<option>" + p['objeto'] + "</option>"
+    h += "</select> Cantidad <input type='number' name='cantidad' required> Precio <input type='number' name='precio' required> Cliente <input name='cliente'><button>Registrar Venta</button></form><p><small>Importante: Elige el producto de la lista, asi el nombre sale igual que en Almacen y resta bien.</small></p><table><tr><th>Fecha</th><th>Producto</th><th>Cant</th><th>Precio</th><th>Total</th><th>Cliente</th></tr>"
     tot = 0
     for r in rows:
         tot += r['total']
@@ -212,7 +228,7 @@ def ajustes():
         c.commit()
         c.close()
         return redirect("/panel")
-    h = "<div class='card'><h2>AJUSTES - Cambiar Contrasena y WhatsApp</h2><form method='POST'>Usuario <input name='user' value='" + cfg['admin_user'] + "'>Contrasena <input name='pass' value='" + cfg['admin_pass'] + "'>WhatsApp <input name='whatsapp' value='" + cfg['whatsapp'] + "'><button>Guardar Cambios</button></form><a class='btn' href='/panel'>Volver</a></div>"
+    h = "<div class='card'><h2>AJUSTES - Cambiar Usuario, Contrasena y WhatsApp</h2><form method='POST'>Usuario Admin <input name='user' value='" + cfg['admin_user'] + "'>Contrasena nueva <input name='pass' value='" + cfg['admin_pass'] + "'>Numero de WhatsApp de la tienda <input name='whatsapp' value='" + cfg['whatsapp'] + "'><button>Guardar Cambios</button></form><p>Si cambias el WhatsApp aqui, cambia en toda la pagina, arriba y abajo.</p><a class='btn' href='/panel'>Volver</a></div>"
     return render(h)
 @app.route("/logout")
 def logout():
